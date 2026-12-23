@@ -1,0 +1,232 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'homeCity',
+          'preferredAccommodation',
+          'preferredFood',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() > 0
+        && data.displayName.size() <= 120
+        && data.email is string
+        && data.email.size() > 3
+        && data.email.size() <= 160
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && (!('homeCity' in data) || (data.homeCity is string && data.homeCity.size() <= 120))
+        && (!('preferredAccommodation' in data) || (data.preferredAccommodation is string && data.preferredAccommodation.size() <= 80))
+        && (!('preferredFood' in data) || (data.preferredFood is string && data.preferredFood.size() <= 80))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrip(data, tripId) {
+      return data.keys().hasAll([
+          'tripId',
+          'ownerId',
+          'title',
+          'origin',
+          'destination',
+          'departureDate',
+          'returnDate',
+          'travellers',
+          'budgetInr',
+          'status',
+          'request',
+          'plan',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'tripId',
+          'ownerId',
+          'title',
+          'origin',
+          'destination',
+          'departureDate',
+          'returnDate',
+          'travellers',
+          'budgetInr',
+          'status',
+          'request',
+          'plan',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.tripId is string
+        && data.tripId == tripId
+        && isValidId(data.tripId)
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 180
+        && data.origin is string
+        && data.origin.size() >= 2
+        && data.origin.size() <= 120
+        && data.destination is string
+        && data.destination.size() >= 2
+        && data.destination.size() <= 120
+        && data.departureDate is string
+        && data.departureDate.size() <= 20
+        && data.departureDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.returnDate is string
+        && data.returnDate.size() <= 20
+        && data.returnDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.travellers is int
+        && data.travellers >= 1
+        && data.travellers <= 40
+        && data.budgetInr is number
+        && data.budgetInr > 0
+        && data.budgetInr <= 50000000
+        && data.status is string
+        && data.status in ['success', 'partial']
+        && data.request is map
+        && data.plan is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['ownerId', 'role', 'content', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'role', 'content', 'createdAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.role is string
+        && data.role in ['user', 'assistant']
+        && data.content is string
+        && data.content.size() > 0
+        && data.content.size() <= 4000
+        && data.createdAt is timestamp;
+    }
+
+    // ---- Collection Rules ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'photoURL',
+          'homeCity',
+          'preferredAccommodation',
+          'preferredFood',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+    }
+
+    match /trips/{tripId} {
+      allow get: if isValidId(tripId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(tripId)
+        && isValidTrip(incoming(), tripId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(tripId)
+        && existing().ownerId == request.auth.uid
+        && isValidTrip(incoming(), tripId)
+        && incoming().tripId == existing().tripId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'origin',
+          'destination',
+          'departureDate',
+          'returnDate',
+          'travellers',
+          'budgetInr',
+          'status',
+          'request',
+          'plan',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(tripId) && existing().ownerId == request.auth.uid;
+
+      match /messages/{messageId} {
+        allow get: if isValidId(tripId)
+          && isValidId(messageId)
+          && isSignedIn()
+          && exists(/databases/$(database)/documents/trips/$(tripId))
+          && get(/databases/$(database)/documents/trips/$(tripId)).data.ownerId == request.auth.uid;
+        allow list: if isSignedIn()
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/trips/$(tripId))
+          && get(/databases/$(database)/documents/trips/$(tripId)).data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(tripId)
+          && isValidId(messageId)
+          && isValidMessage(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/trips/$(tripId))
+          && get(/databases/$(database)/documents/trips/$(tripId)).data.ownerId == request.auth.uid;
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidId(tripId)
+          && isValidId(messageId)
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/trips/$(tripId))
+          && get(/databases/$(database)/documents/trips/$(tripId)).data.ownerId == request.auth.uid;
+      }
+    }
+  }
+}

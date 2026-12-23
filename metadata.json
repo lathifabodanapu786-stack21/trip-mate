@@ -1,0 +1,6 @@
+{
+  "name": "TripMate AI",
+  "description": "TripMate AI – Your Smart Travel Companion. Plan trips with multi-agent research, live web grounding, day-by-day itineraries, budget charts, interactive maps, and PDF exports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

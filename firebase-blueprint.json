@@ -1,0 +1,182 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private user account preferences and display information owned strictly by the signed-in user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User full display name.",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional avatar URL.",
+          "maxLength": 500
+        },
+        "homeCity": {
+          "type": "string",
+          "description": "Default departure city for quick trip planning.",
+          "maxLength": 120
+        },
+        "preferredAccommodation": {
+          "type": "string",
+          "description": "Preferred stay category.",
+          "maxLength": 80
+        },
+        "preferredFood": {
+          "type": "string",
+          "description": "Preferred dining style.",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "Trip": {
+      "title": "Saved Travel Plan",
+      "description": "Complete multi-agent travel plan saved by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "tripId": {
+          "type": "string",
+          "description": "Unique trip identifier matching document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the trip owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Human-readable trip title.",
+          "maxLength": 180
+        },
+        "origin": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "destination": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "departureDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "returnDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "travellers": {
+          "type": "integer"
+        },
+        "budgetInr": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["success", "partial"]
+        },
+        "request": {
+          "type": "object",
+          "description": "Structured travel request parameters."
+        },
+        "plan": {
+          "type": "object",
+          "description": "Validated multi-agent travel plan response."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "tripId",
+        "ownerId",
+        "title",
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "travellers",
+        "budgetInr",
+        "status",
+        "request",
+        "plan",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ConversationMessage": {
+      "title": "Trip Conversation Message",
+      "description": "Follow-up planning conversation entry scoped under a specific trip.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "role", "content", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and travel defaults, readable and writable only by the owning user."
+    },
+    "/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/Trip" },
+      "description": "Saved travel plans owned by individual users."
+    },
+    "/trips/{tripId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ConversationMessage" },
+      "description": "Follow-up conversation messages belonging to a saved trip."
+    }
+  }
+}
